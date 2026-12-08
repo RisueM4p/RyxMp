@@ -1,6 +1,6 @@
 {
   "name": "ryxmp",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "RyxMp — GPU-accelerated Windows desktop overlay projecting beat-synced, cursor-spawned 3D kinetic typography from Spotify.",
   "main": "dist-electron/main.js",
   "author": "RyxMp",

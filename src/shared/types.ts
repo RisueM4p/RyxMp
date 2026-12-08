@@ -144,6 +144,7 @@ export interface CursorLyricApi {
   getDemoState: () => Promise<boolean>;
   connectSpotify: (clientId: string) => Promise<{ ok: boolean; error?: string }>;
   disconnectSpotify: () => Promise<void>;
+  openExternal: (url: string) => Promise<boolean>;
   hideSettings: () => void;
   quitApp: () => void;
   onSettingsChanged: (cb: (settings: CursorLyricSettings) => void) => () => void;

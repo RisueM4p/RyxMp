@@ -8,6 +8,7 @@ import {
   Menu,
   screen,
   session,
+  shell,
   Tray
 } from 'electron';
 import { LyricsService } from './lyricsService';
@@ -128,8 +129,8 @@ function createOverlayWindow(): void {
 
 function createSettingsWindow(): void {
   const workArea = screen.getPrimaryDisplay().workArea;
-  const width = 416;
-  const height = 680;
+  const width = 432;
+  const height = Math.min(740, workArea.height - 32);
   const x = Math.round(workArea.x + workArea.width - width - 18);
   const y = Math.round(workArea.y + workArea.height - height - 18);
 
@@ -138,8 +139,8 @@ function createSettingsWindow(): void {
     y,
     width,
     height,
-    minWidth: 380,
-    minHeight: 540,
+    minWidth: 396,
+    minHeight: 560,
     frame: false,
     transparent: true,
     resizable: true,
@@ -156,6 +157,14 @@ function createSettingsWindow(): void {
   });
 
   void settingsWindow.loadURL(getRendererUrl('settings'));
+
+  // Always route any external navigation to the user's default browser rather than inside Electron
+  settingsWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://') || url.startsWith('http://')) {
+      void shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
 
   settingsWindow.on('close', (event) => {
     if (!isQuitting) {
@@ -507,6 +516,13 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle('spotify:disconnect', () => {
     mediaBridge.disconnectSpotifyWebApi();
+  });
+  ipcMain.handle('shell:openExternal', async (_e, url: string) => {
+    if (typeof url === 'string' && (url.startsWith('https://') || url.startsWith('http://'))) {
+      await shell.openExternal(url);
+      return true;
+    }
+    return false;
   });
   ipcMain.on('settings:hide', () => settingsWindow?.hide());
   ipcMain.on('app:quit', () => {

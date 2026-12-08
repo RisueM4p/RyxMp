@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('cursorLyric', {
   getDemoState: () => ipcRenderer.invoke('demo:get'),
   connectSpotify: (clientId: string) => ipcRenderer.invoke('spotify:connect', clientId),
   disconnectSpotify: () => ipcRenderer.invoke('spotify:disconnect'),
+  openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url),
   hideSettings: () => ipcRenderer.send('settings:hide'),
   quitApp: () => ipcRenderer.send('app:quit'),
 

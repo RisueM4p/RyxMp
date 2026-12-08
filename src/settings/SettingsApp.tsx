@@ -4,15 +4,12 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  Eye,
-  EyeOff,
   Keyboard,
   Layers,
   Minus,
   Play,
   Power,
   RotateCcw,
-  Sliders,
   Sparkles,
   Square
 } from 'lucide-react';
@@ -29,21 +26,37 @@ import type {
 
 type UiComplexity = 'simple' | 'advanced';
 
-const PRESETS: Array<{ id: EffectPreset; name: string; desc: string; featured?: boolean }> = [
-  {
-    id: '3d-cursor-light',
-    name: '3D Cursor-Light',
-    desc: '3D Z-depth, parallax & dynamic cursor shadows',
-    featured: true
-  },
-  { id: 'liquid-chrome', name: 'Liquid Chrome 3D', desc: 'Metallic sheen sweeping with cursor' },
-  { id: 'kinetic-ribbon', name: 'Kinetic Ribbon Trail', desc: 'Z-staggered decaying ghost echoes' },
-  { id: 'bass-shockwave', name: 'Bass-Shockwave', desc: 'Editorial slam + radial shockwave' },
-  { id: 'kinetic-pop', name: 'Kinetic Pop', desc: 'Spring bounce + tilt + fade' },
-  { id: 'glitch-vhs', name: 'Glitch / VHS', desc: 'RGB chromatic split + flicker' },
-  { id: 'float-dissolve', name: 'Float & Dissolve', desc: 'Upward buoyancy + blur out' },
+const PRESETS: Array<{ id: EffectPreset; name: string; desc: string; badge?: string }> = [
+  { id: '3d-cursor-light', name: '3D Cursor-Light', desc: 'Z-depth parallax & cursor shadows', badge: '3D' },
+  { id: 'liquid-chrome', name: 'Liquid Chrome 3D', desc: 'Metallic sheen sweeps with cursor' },
+  { id: 'kinetic-ribbon', name: 'Kinetic Ribbon', desc: 'Z-staggered decaying ghost echoes' },
+  { id: 'bass-shockwave', name: 'Bass-Shockwave', desc: 'Editorial slam + radial pulse' },
+  { id: 'kinetic-pop', name: 'Kinetic Pop', desc: 'Spring bounce, tilt & clean fade' },
+  { id: 'glitch-vhs', name: 'Glitch / VHS', desc: 'RGB chromatic split & flicker' },
+  { id: 'float-dissolve', name: 'Float & Dissolve', desc: 'Upward drift with soft blur out' },
   { id: 'type-impact', name: 'Type-Impact', desc: 'Drop-in slam + neon glow pulse' }
 ];
+
+const CREATOR_LINKS = [
+  {
+    id: 'tiktok',
+    label: 'TikTok',
+    handle: '@risu.4p',
+    url: 'https://www.tiktok.com/@risu.4p'
+  },
+  {
+    id: 'instagram',
+    label: 'Instagram',
+    handle: '@risu.4p',
+    url: 'https://www.instagram.com/risu.4p/'
+  },
+  {
+    id: 'youtube',
+    label: 'YouTube',
+    handle: '@risu2846',
+    url: 'https://www.youtube.com/@risu2846'
+  }
+] as const;
 
 const WORD_SYNC_MODES: Array<{ id: WordSyncMode; label: string; desc: string }> = [
   {
@@ -117,7 +130,7 @@ export const SettingsApp: React.FC = () => {
 
   // Interactive mini-preview pointer state
   const previewBoxRef = useRef<HTMLDivElement | null>(null);
-  const [previewCursor, setPreviewCursor] = useState({ x: 260, y: 34, w: 360, h: 98 });
+  const [previewCursor, setPreviewCursor] = useState({ x: 260, y: 28, w: 380, h: 72 });
 
   useEffect(() => {
     const api = window.cursorLyric;
@@ -183,6 +196,14 @@ export const SettingsApp: React.FC = () => {
       };
     });
     void window.cursorLyric.setSyncOffset(activeTrackKey, clamped, showToast);
+  };
+
+  const handleOpenExternal = (url: string) => {
+    if (window.cursorLyric?.openExternal) {
+      void window.cursorLyric.openExternal(url);
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
   };
 
   const handleToggleDemo = async () => {
@@ -447,10 +468,10 @@ export const SettingsApp: React.FC = () => {
 
           <div className="action-row">
             <button
-              className={`btn ${settings.overlayPaused ? 'active-warn' : 'primary'}`}
+              className={`btn overlay-toggle-btn ${settings.overlayPaused ? 'paused' : 'active'}`}
               onClick={() => patch({ overlayPaused: !settings.overlayPaused })}
             >
-              {settings.overlayPaused ? <Eye size={13} /> : <EyeOff size={13} />}
+              <span className={`live-status-dot ${settings.overlayPaused ? 'paused' : 'active'}`} />
               {settings.overlayPaused ? 'Overlay Paused' : 'Overlay Active'}
             </button>
 
@@ -458,7 +479,7 @@ export const SettingsApp: React.FC = () => {
               className={`btn ${demoRunning ? 'active-warn' : ''}`}
               onClick={() => void handleToggleDemo()}
             >
-              {demoRunning ? <Square size={13} /> : <Play size={13} />}
+              {demoRunning ? <Square size={12} /> : <Play size={12} />}
               {demoRunning ? 'Stop Preview' : 'Preview at Cursor'}
             </button>
           </div>
@@ -467,21 +488,21 @@ export const SettingsApp: React.FC = () => {
         {/* ================= SIMPLE MODE ================= */}
         {uiMode === 'simple' && (
           <>
-            {/* 2. Animation Style */}
+            {/* 2. Animation Style — Compact Uniform 2x4 Grid */}
             <div className="card">
               <div className="section-label">Animation Style</div>
               <div className="preset-grid">
                 {PRESETS.map((preset) => (
                   <button
                     key={preset.id}
-                    className={`preset-card ${preset.featured ? 'featured' : ''} ${
+                    className={`preset-card ${
                       settings.effectPreset === preset.id ? 'selected' : ''
                     }`}
                     onClick={() => patch({ effectPreset: preset.id })}
                   >
                     <div className="preset-head">
                       <span className="preset-name">{preset.name}</span>
-                      {preset.featured && <span className="featured-pill">NEW 3D</span>}
+                      {preset.badge && <span className="featured-pill">{preset.badge}</span>}
                     </div>
                     <div className="preset-desc">{preset.desc}</div>
                   </button>
@@ -490,99 +511,96 @@ export const SettingsApp: React.FC = () => {
             </div>
 
             {/* 3. Font Family & Text Size */}
-            <div className="card">
-              <div className="section-label">Font & Size</div>
-              <select
-                value={settings.fontFamily}
-                onChange={(e) => patch({ fontFamily: e.target.value })}
-              >
-                {FONT_OPTIONS.map((f) => (
-                  <option key={f.label} value={f.value}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
-
-              <div className="control-group">
-                <div className="control-header">
-                  <span>Text Size</span>
-                  <span className="control-value">{settings.fontSizePx}px</span>
-                </div>
-                <input
-                  type="range"
-                  min={18}
-                  max={72}
-                  value={settings.fontSizePx}
-                  onChange={(e) => patch({ fontSizePx: Number(e.target.value) })}
-                />
-              </div>
-            </div>
-
-            {/* 4. Text Color & Glow / Outline Color */}
-            <div className="card">
-              <div className="section-label">Colors & Glow</div>
-
-              <div className="control-group">
-                <div className="control-header">
-                  <span>Text Color</span>
-                  <span className="control-value">{settings.textColor.toUpperCase()}</span>
-                </div>
-                <div className="swatch-row">
-                  {TEXT_SWATCHES.map((hex) => (
-                    <button
-                      key={hex}
-                      className={`swatch ${settings.textColor.toUpperCase() === hex ? 'selected' : ''}`}
-                      style={{ background: hex }}
-                      onClick={() => patch({ textColor: hex })}
-                      title={hex}
-                    />
+            <div className="card compact-card">
+              <div className="section-label">Font &amp; Size</div>
+              <div className="font-size-split">
+                <select
+                  value={settings.fontFamily}
+                  onChange={(e) => patch({ fontFamily: e.target.value })}
+                >
+                  {FONT_OPTIONS.map((f) => (
+                    <option key={f.label} value={f.value}>
+                      {f.label}
+                    </option>
                   ))}
-                  <input
-                    type="color"
-                    className="color-picker"
-                    value={settings.textColor}
-                    onChange={(e) => patch({ textColor: e.target.value })}
-                    title="Custom Text Color"
-                  />
-                </div>
-              </div>
+                </select>
 
-              <div className="control-group">
-                <div className="control-header">
-                  <span>Glow / Light Color</span>
-                  <span className="control-value">{settings.glowColor.toUpperCase()}</span>
-                </div>
-                <div className="swatch-row">
-                  {GLOW_SWATCHES.map((hex) => (
-                    <button
-                      key={hex}
-                      className={`swatch ${settings.glowColor.toUpperCase() === hex ? 'selected' : ''}`}
-                      style={{ background: hex }}
-                      onClick={() => patch({ glowColor: hex })}
-                      title={hex}
-                    />
-                  ))}
+                <div className="control-group">
+                  <div className="control-header">
+                    <span>Size</span>
+                    <span className="control-value">{settings.fontSizePx}px</span>
+                  </div>
                   <input
-                    type="color"
-                    className="color-picker"
-                    value={settings.glowColor}
-                    onChange={(e) => patch({ glowColor: e.target.value })}
-                    title="Custom Glow Color"
+                    type="range"
+                    min={18}
+                    max={72}
+                    value={settings.fontSizePx}
+                    onChange={(e) => patch({ fontSizePx: Number(e.target.value) })}
                   />
                 </div>
               </div>
             </div>
 
-            {/* 5. Smart Word Colors & Vibes + Precise Cursor */}
-            <div className="card">
+            {/* 4. Text Color & Glow / Light Color */}
+            <div className="card compact-card">
+              <div className="section-label">Colors</div>
+              <div className="colors-compact-stack">
+                <div className="color-inline-row">
+                  <span className="color-inline-label">Text</span>
+                  <div className="swatch-row">
+                    {TEXT_SWATCHES.map((hex) => (
+                      <button
+                        key={hex}
+                        className={`swatch ${settings.textColor.toUpperCase() === hex ? 'selected' : ''}`}
+                        style={{ background: hex }}
+                        onClick={() => patch({ textColor: hex })}
+                        title={hex}
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      className="color-picker"
+                      value={settings.textColor}
+                      onChange={(e) => patch({ textColor: e.target.value })}
+                      title="Custom Text Color"
+                    />
+                  </div>
+                </div>
+
+                <div className="color-inline-row">
+                  <span className="color-inline-label">Glow</span>
+                  <div className="swatch-row">
+                    {GLOW_SWATCHES.map((hex) => (
+                      <button
+                        key={hex}
+                        className={`swatch ${settings.glowColor.toUpperCase() === hex ? 'selected' : ''}`}
+                        style={{ background: hex }}
+                        onClick={() => patch({ glowColor: hex })}
+                        title={hex}
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      className="color-picker"
+                      value={settings.glowColor}
+                      onChange={(e) => patch({ glowColor: e.target.value })}
+                      title="Custom Glow Color"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 5. Smart Word Vibes + Precise Cursor */}
+            <div className="card compact-card">
               <div className="toggle-with-sub">
                 <ToggleRow
-                  label="Smart Word Colors & Vibes"
+                  label="Smart Word Vibes"
                   checked={settings.smartWordVibes}
                   onChange={(v) => patch({ smartWordVibes: v })}
                 />
                 <div className="hint-text">
-                  Auto-style iconic words like love, fire, ice, cosmic &amp; action verbs with custom vibes.
+                  Auto-style love, fire, ice, cosmic &amp; night words with luminous vibes.
                 </div>
               </div>
 
@@ -595,7 +613,7 @@ export const SettingsApp: React.FC = () => {
                   onChange={(v) => patch({ preciseCursor: v })}
                 />
                 <div className="hint-text">
-                  Spawn words right at the cursor tip instead of scattering randomly around it.
+                  Spawn words right at the cursor tip instead of scattering around it.
                 </div>
               </div>
             </div>
@@ -963,7 +981,65 @@ export const SettingsApp: React.FC = () => {
 
         {bridgeStatus?.lastError && <div className="error-text">{bridgeStatus.lastError}</div>}
       </div>
+
+      {/* Pinned Creator Social Links Footer (Visible in Simple & Advanced Modes) */}
+      <footer className="creator-footer">
+        <span className="creator-credit" title="Made by @risu.4p">
+          Created by <strong>Risu</strong>
+        </span>
+        <div className="creator-pills">
+          {CREATOR_LINKS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`social-pill social-${item.id}`}
+              title={`${item.label} (${item.handle})`}
+              onClick={() => handleOpenExternal(item.url)}
+            >
+              <SocialIcon platform={item.id} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </div>
+      </footer>
     </div>
+  );
+};
+
+const SocialIcon: React.FC<{ platform: 'tiktok' | 'instagram' | 'youtube' }> = ({ platform }) => {
+  if (platform === 'tiktok') {
+    return (
+      <svg className="social-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M16.6 5.82A4.28 4.28 0 0 1 15.53 3h-3.08v12.4a2.81 2.81 0 1 1-2.81-2.81c.31 0 .6.05.88.15V9.55a6 6 0 0 0-.88-.07 5.92 5.92 0 1 0 5.92 5.92V9.12a7.4 7.4 0 0 0 4.4 1.43V7.45a4.28 4.28 0 0 1-3.36-1.63Z" />
+      </svg>
+    );
+  }
+  if (platform === 'instagram') {
+    return (
+      <svg
+        className="social-svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <rect x="3" y="3" width="18" height="18" rx="5" />
+        <circle cx="12" cy="12" r="4" />
+        <circle cx="17.3" cy="6.7" r="1" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="social-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M5.8 5h12.4C20.4 5 22 6.6 22 8.8v6.4c0 2.2-1.6 3.8-3.8 3.8H5.8C3.6 19 2 17.4 2 15.2V8.8C2 6.6 3.6 5 5.8 5Zm4 3.8v6.4l6.1-3.2-6.1-3.2Z"
+      />
+    </svg>
   );
 };
 
