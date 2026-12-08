@@ -1,0 +1,81 @@
+{
+  "name": "ryxmp",
+  "version": "1.4.0",
+  "description": "RyxMp — GPU-accelerated Windows desktop overlay projecting beat-synced, cursor-spawned 3D kinetic typography from Spotify.",
+  "main": "dist-electron/main.js",
+  "author": "RyxMp",
+  "license": "MIT",
+  "scripts": {
+    "dev": "concurrently -k -n VITE,TSC,ELECTRON -c cyan,yellow,green \"vite\" \"tsc -p tsconfig.electron.json --watch --preserveWatchOutput\" \"wait-on tcp:5173 dist-electron/main.js dist-electron/preload.js && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "build:renderer": "vite build",
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "copy:scripts": "node scripts/copy-assets.mjs",
+    "build:app": "npm run build:renderer && npm run build:electron && npm run copy:scripts",
+    "build": "npm run build:app && electron-builder --win",
+    "build:dir": "npm run build:app && electron-builder --win --dir",
+    "test": "node --test tests/core.test.mjs",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit"
+  },
+  "dependencies": {
+    "framer-motion": "^11.15.0",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.17",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6",
+    "wait-on": "^8.0.1"
+  },
+  "build": {
+    "appId": "com.ryxmp.app",
+    "productName": "RyxMp",
+    "asar": true,
+    "asarUnpack": [
+      "dist-electron/smtc-bridge.ps1"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
+  "allowScripts": {
+    "electron@33.4.11": true,
+    "esbuild@0.25.12": true
+  }
+}
