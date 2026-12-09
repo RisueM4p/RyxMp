@@ -16,6 +16,10 @@ import { CursorLyricSettings, EffectPreset, SettingsStore } from './settingsStor
 import { BridgeStatus, MediaBridge, MediaPlaybackUpdate } from './smtcBridge';
 import { createTrayIcon } from './trayIcon';
 
+// Prevent Windows 11 DWM / DirectComposition from promoting a transparent overlay to an opaque black fullscreen surface
+app.commandLine.appendSwitch('enable-transparent-visuals');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -60,11 +64,27 @@ function getRendererUrl(hash: 'overlay' | 'settings'): string {
   return `file://${indexHtml.replace(/\\/g, '/')}#${hash}`;
 }
 
+/**
+ * Windows DWM / DirectComposition promotes any frameless transparent window whose exact
+ * rectangle equals `display.bounds` (width === bounds.width && height === bounds.height)
+ * into an opaque fullscreen presentation surface (solid black screen on hybrid/laptop GPUs).
+ * Trimming 1px off the bottom edge keeps the overlay floating cleanly above 99.9% of the
+ * Windows taskbar while guaranteeing Windows never strips per-pixel alpha transparency.
+ */
+function getSafeOverlayBounds(displayBounds: Electron.Rectangle): Electron.Rectangle {
+  return {
+    x: displayBounds.x,
+    y: displayBounds.y,
+    width: displayBounds.width,
+    height: Math.max(100, displayBounds.height - 1)
+  };
+}
+
 function enforceOverlayTopMost(displayBounds?: Electron.Rectangle): void {
   if (!overlayWindow || overlayWindow.isDestroyed()) return;
   if (displayBounds) {
-    // Full display bounds (including taskbar area, NOT workArea) so lyrics float above Windows taskbar
-    overlayWindow.setBounds(displayBounds, false);
+    // Full display bounds minus 1px bottom edge: floats above Windows taskbar without triggering DWM black fullscreen bug
+    overlayWindow.setBounds(getSafeOverlayBounds(displayBounds), false);
   }
   overlayWindow.setAlwaysOnTop(true, 'screen-saver', 1);
   overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -75,14 +95,17 @@ function enforceOverlayTopMost(displayBounds?: Electron.Rectangle): void {
 function createOverlayWindow(): void {
   const display = screen.getPrimaryDisplay();
   activeDisplayId = display.id;
+  const safeBounds = getSafeOverlayBounds(display.bounds);
 
   overlayWindow = new BrowserWindow({
-    x: display.bounds.x,
-    y: display.bounds.y,
-    width: display.bounds.width,
-    height: display.bounds.height,
+    x: safeBounds.x,
+    y: safeBounds.y,
+    width: safeBounds.width,
+    height: safeBounds.height,
     transparent: true,
     frame: false,
+    thickFrame: false,
+    show: false,
     resizable: false,
     movable: false,
     minimizable: false,
@@ -92,7 +115,6 @@ function createOverlayWindow(): void {
     focusable: false,
     hasShadow: false,
     alwaysOnTop: true,
-    backgroundColor: '#00000000',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -102,6 +124,14 @@ function createOverlayWindow(): void {
   });
 
   enforceOverlayTopMost(display.bounds);
+
+  overlayWindow.once('ready-to-show', () => {
+    if (!overlayWindow || overlayWindow.isDestroyed()) return;
+    enforceOverlayTopMost(display.bounds);
+    if (!settingsStore?.get().overlayPaused) {
+      overlayWindow.showInactive();
+    }
+  });
 
   void overlayWindow.loadURL(getRendererUrl('overlay'));
 
@@ -121,7 +151,7 @@ function createOverlayWindow(): void {
   if (topMostKeepAliveTimer) clearInterval(topMostKeepAliveTimer);
   topMostKeepAliveTimer = setInterval(() => {
     if (!overlayWindow || overlayWindow.isDestroyed()) return;
-    if (!settingsStore?.get().overlayPaused) {
+    if (!settingsStore?.get().overlayPaused && overlayWindow.isVisible()) {
       overlayWindow.setAlwaysOnTop(true, 'screen-saver', 1);
     }
   }, 2000);
@@ -142,12 +172,12 @@ function createSettingsWindow(): void {
     minWidth: 396,
     minHeight: 560,
     frame: false,
+    thickFrame: false,
     transparent: true,
     resizable: true,
     skipTaskbar: false,
     show: false,
     alwaysOnTop: true,
-    backgroundColor: '#00000000',
     icon: createTrayIcon(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -348,7 +378,7 @@ function startCursorTracking(): void {
         x: localX,
         y: localY,
         screenWidth: display.bounds.width,
-        screenHeight: display.bounds.height
+        screenHeight: Math.max(100, display.bounds.height - 1)
       });
     }
   }, 8);
@@ -392,6 +422,17 @@ function applySettingsPatch(patch: Partial<CursorLyricSettings>): CursorLyricSet
       spotifyOnly: next.spotifyOnly,
       spotifyClientId: next.spotifyClientId
     });
+  }
+
+  if (next.overlayPaused !== prev.overlayPaused && overlayWindow && !overlayWindow.isDestroyed()) {
+    if (next.overlayPaused) {
+      overlayWindow.hide();
+    } else {
+      const pt = screen.getCursorScreenPoint();
+      const d = screen.getDisplayNearestPoint(pt);
+      enforceOverlayTopMost(d.bounds);
+      overlayWindow.showInactive();
+    }
   }
 
   broadcastToWindows('settings:changed', next);
