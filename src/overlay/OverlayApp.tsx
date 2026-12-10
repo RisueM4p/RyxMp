@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { computeCursorLight3d, hexToRgba } from '../shared/cursorLight3d';
+import {
+  computeCursorLight3d,
+  computeSpawn3dPose,
+  hexToRgba,
+  sampleForegroundZDepth
+} from '../shared/cursorLight3d';
 import {
   classifyBackingVoice,
   evaluateWordOverdrive
@@ -198,6 +203,7 @@ export const OverlayApp: React.FC = () => {
   const lastMainWordIdxRef = useRef<number>(-1);
   const lastMainLineIdxRef = useRef<number>(-1);
   const lastBackingWordIdxRef = useRef<number>(-1);
+  const lastBeatEnergyStrRef = useRef<string>('');
 
   const recentSpawnPointsRef = useRef<Array<{ x: number; y: number }>>([]);
   const uidCounterRef = useRef<number>(0);
@@ -525,12 +531,12 @@ export const OverlayApp: React.FC = () => {
         recentSpawnPointsRef.current.shift();
       }
 
-      const rawZ = isSecondaryBacking
-        ? -125 - Math.random() * 75
-        : overdriveProfile.active
-          ? 20 + Math.random() * 120
-          : -140 + Math.random() * 280;
-      const zDepth = Math.round(rawZ * cfg.zDepthSpread);
+      const zDepth = sampleForegroundZDepth({
+        isSecondaryBacking,
+        isOverdrive: overdriveProfile.active,
+        zDepthSpread: cfg.zDepthSpread
+      });
+      const pose3d = computeSpawn3dPose(zDepth, point.rotationDeg);
 
       // Line-End Finale: add +250ms hold to the final main word of a lyric line
       const lineFinalBonusMs = !isSecondaryBacking && word.isLineFinal ? 250 : 0;
@@ -554,7 +560,10 @@ export const OverlayApp: React.FC = () => {
         text: word.text,
         x: point.x,
         y: point.y,
+        spawnCursorX: cursor.x,
+        spawnCursorY: cursor.y,
         zDepth,
+        pose3d,
         rotationDeg: point.rotationDeg,
         preset: cfg.effectPreset,
         lifetimeMs: Math.max(380, cappedLifetimeMs),
@@ -581,22 +590,19 @@ export const OverlayApp: React.FC = () => {
       const audioSample = vocalDetectorRef.current.sample(nowPerf, cfg.vocalSensitivity);
       const beatEnergy = clock.isPlaying ? audioSample.bassEnergy : 0;
 
-      // 2. Write global CSS custom properties (--cursor-x, --cursor-y, --persp-x, --persp-y, --beat-energy)
+      // 2. Write global sub-bass beat pulse only when it changes (zero cursor-driven perspective shifting!)
       const stage = stageRef.current;
-      if (stage) {
-        stage.style.setProperty('--cursor-x', `${cursor.x}px`);
-        stage.style.setProperty('--cursor-y', `${cursor.y}px`);
-        stage.style.setProperty('--beat-energy', beatEnergy.toFixed(3));
-        const pxPct = 50 + (cursor.x / vw - 0.5) * 18;
-        const pyPct = 50 + (cursor.y / vh - 0.5) * 18;
-        stage.style.setProperty('--persp-x', `${pxPct.toFixed(2)}%`);
-        stage.style.setProperty('--persp-y', `${pyPct.toFixed(2)}%`);
+      const beatEnergyStr = beatEnergy.toFixed(3);
+      if (stage && beatEnergyStr !== lastBeatEnergyStrRef.current) {
+        lastBeatEnergyStrRef.current = beatEnergyStr;
+        stage.style.setProperty('--beat-energy', beatEnergyStr);
       }
 
-      // 3. Zero-re-render 60/120fps 3D Cursor-Light & Liquid Chrome specular DOM updates
+      // 3. Liquid Chrome specular sheen sweep only (3D Cursor-Light is baked once at spawn — zero rAF mutations!)
       if (word3dMapRef.current.size > 0) {
         const beatLightBoost = 1 + beatEnergy * 0.45;
         word3dMapRef.current.forEach((handle) => {
+          if (handle.preset !== 'liquid-chrome') return;
           const frame = computeCursorLight3d({
             wordX: handle.x,
             wordY: handle.y,
@@ -615,21 +621,16 @@ export const OverlayApp: React.FC = () => {
 
           handle.el.style.transform = frame.transform;
 
-          if (handle.preset === 'liquid-chrome') {
-            // Dynamically sweep metallic specular sheen band across chrome letters as cursor passes!
-            const relX = (cursor.x - handle.x) / Math.max(260, vw * 0.35);
-            const relY = (cursor.y - handle.y) / Math.max(260, vh * 0.35);
-            const sweepPct = Math.max(0, Math.min(100, 50 + relX * 48 + relY * 18));
-            handle.el.style.backgroundPosition = `${sweepPct.toFixed(1)}% 50%`;
-            const glowAlpha = Math.min(0.9, 0.35 + beatEnergy * 0.45);
-            handle.el.style.filter = `${frame.filter} drop-shadow(0 0 12px ${hexToRgba(
-              handle.glowColor,
-              glowAlpha
-            )}) drop-shadow(0 6px 14px rgba(0,0,0,0.75))`;
-          } else {
-            handle.el.style.textShadow = frame.textShadow;
-            handle.el.style.filter = frame.filter;
-          }
+          // Dynamically sweep metallic specular sheen band across chrome letters as cursor passes
+          const relX = (cursor.x - handle.x) / Math.max(260, vw * 0.35);
+          const relY = (cursor.y - handle.y) / Math.max(260, vh * 0.35);
+          const sweepPct = Math.max(0, Math.min(100, 50 + relX * 48 + relY * 18));
+          handle.el.style.backgroundPosition = `${sweepPct.toFixed(1)}% 50%`;
+          const glowAlpha = Math.min(0.9, 0.35 + beatEnergy * 0.45);
+          handle.el.style.filter = `drop-shadow(0 0 12px ${hexToRgba(
+            handle.glowColor,
+            glowAlpha
+          )}) drop-shadow(0 6px 14px rgba(0,0,0,0.75))`;
         });
       }
 

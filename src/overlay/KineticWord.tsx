@@ -1,6 +1,11 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { motion, type MotionStyle } from 'framer-motion';
-import { getContrastOutlineColor, hexToRgba } from '../shared/cursorLight3d';
+import {
+  computeCursorLight3d,
+  getContrastOutlineColor,
+  hexToRgba,
+  type Spawn3dPose
+} from '../shared/cursorLight3d';
 import {
   OVERDRIVE_FONT_VAULT,
   type BackingVoiceStyle
@@ -16,8 +21,13 @@ export interface SpawnedWordInstance {
   /** Exact screen coordinate locked at spawn time — NEVER follows cursor afterward */
   x: number;
   y: number;
-  /** Randomized 3D Z-depth layer (-180px pushed back to +140px close in front) */
+  /** Cursor coordinate captured once at spawn time to snap the initial light angle */
+  spawnCursorX: number;
+  spawnCursorY: number;
+  /** Foreground-biased 3D Z-depth layer (-40px back to +240px close in front) */
   zDepth: number;
+  /** Baked once-at-spawn 3D X/Y tilt, oscillation & Z-pop trajectory */
+  pose3d: Spawn3dPose;
   rotationDeg: number;
   preset: EffectPreset;
   lifetimeMs: number;
@@ -34,7 +44,7 @@ export interface SpawnedWordInstance {
 
 export interface Word3dDomHandle {
   el: HTMLDivElement;
-  preset: '3d-cursor-light' | 'liquid-chrome';
+  preset: 'liquid-chrome';
   x: number;
   y: number;
   zDepth: number;
@@ -204,6 +214,176 @@ function resolveVibeMotion(
   }
 }
 
+function clampDeg(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+/**
+ * Builds once-at-spawn CSS custom properties and baked 3D extrusion text-shadow for the
+ * GPU-composited 3D Cursor-Light preset. Zero mousemove or rAF mutations after spawn.
+ */
+function buildBaked3dWordStyle(params: {
+  word: SpawnedWordInstance;
+  settings: CursorLyricSettings;
+  effectiveColor: string;
+  effectiveGlow: string;
+  durationSec: number;
+  isOverdrive: boolean;
+  vibeKind?: string;
+}): React.CSSProperties {
+  const { word, settings, effectiveColor, effectiveGlow, durationSec, isOverdrive, vibeKind } =
+    params;
+  const pose = word.pose3d;
+  const fg = pose.foregroundScale;
+
+  // Snap light angle ONCE at spawn time and bake 5-step solid extrusion + grounded ambient shadow
+  const bakedLight = computeCursorLight3d({
+    wordX: word.x,
+    wordY: word.y,
+    zDepth: word.zDepth,
+    baseRotZ: word.rotationDeg,
+    cursorX: word.spawnCursorX,
+    cursorY: word.spawnCursorY,
+    viewportWidth: window.innerWidth || 1920,
+    viewportHeight: window.innerHeight || 1080,
+    lightIntensity: settings.cursorLightIntensity,
+    glowColor: effectiveGlow,
+    autoContrastOutline: settings.autoContrastOutline,
+    textColor: effectiveColor
+  });
+
+  // Scale curve (foreground +120..+240px words boldly scale 1.15x..1.45x at rest)
+  let scales: [number, number, number, number, number, number];
+  switch (vibeKind) {
+    case 'love':
+      scales = [fg * 0.5, fg * 1.16, fg * 1.03, fg * 1.12, fg * 1.0, fg * 0.92];
+      break;
+    case 'action-freeze':
+      scales = [fg * 0.85, fg * 1.04, fg * 1.0, fg * 1.0, fg * 1.0, fg * 0.98];
+      break;
+    case 'broken':
+      scales = [fg * 0.88, fg * 1.06, fg * 0.98, fg * 1.02, fg * 1.0, fg * 0.91];
+      break;
+    default:
+      scales = isOverdrive
+        ? [fg * 0.5, fg * 1.15, fg * 1.04, fg * 1.07, fg * 1.02, fg * 0.92]
+        : [fg * 0.52, fg * 1.09, fg * 1.0, fg * 1.015, fg * 0.99, fg * 0.9];
+      break;
+  }
+
+  // Y & X float trajectories
+  let ys: [number, number, number, number, number, number];
+  let xs: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0];
+  switch (vibeKind) {
+    case 'love':
+      ys = [8, -2, -4, -7, -11, -18];
+      break;
+    case 'ice':
+      ys = [-4, 0, 6, 13, 20, 28];
+      break;
+    case 'action-drop':
+      ys = [-8, 0, 12, 26, 40, 56];
+      break;
+    case 'action-rise':
+      ys = [16, -2, -18, -34, -50, -68];
+      break;
+    case 'action-freeze':
+      ys = [0, 0, 0, 0, 0, 0];
+      break;
+    case 'broken':
+      ys = [8, -2, -6, -10, -14, -20];
+      xs = [0, -9, 7, -4, 3, 5];
+      break;
+    default:
+      ys = [10, -2, -6, -11, -16, -24];
+      break;
+  }
+
+  // Snappy spring translateZ toward viewer
+  const zs: [number, number, number, number, number, number] =
+    vibeKind === 'action-freeze'
+      ? [pose.zStart, pose.zRest, pose.zRest, pose.zRest, pose.zRest, pose.zRest]
+      : [pose.zStart, pose.zPeak, pose.zRest, pose.zFloat, pose.zRest, pose.zExit];
+
+  // Dynamic X & Y 3D tilt: crisp entrance (-22..+22 X, -26..+26 Y) -> spring settle (±8 X, ±12 Y) -> gentle 3D oscillation
+  const rxs: [number, number, number, number, number, number] = [
+    pose.initRotateX,
+    pose.overshootRotateX,
+    pose.restRotateX,
+    clampDeg(pose.restRotateX + pose.oscRotateX, -14, 14),
+    clampDeg(pose.restRotateX - pose.oscRotateX * 0.7, -14, 14),
+    clampDeg(pose.restRotateX + pose.oscRotateX * 0.35, -14, 14)
+  ];
+  const rys: [number, number, number, number, number, number] = [
+    pose.initRotateY,
+    pose.overshootRotateY,
+    pose.restRotateY,
+    clampDeg(pose.restRotateY - pose.oscRotateY, -18, 18),
+    clampDeg(pose.restRotateY + pose.oscRotateY * 0.7, -18, 18),
+    clampDeg(pose.restRotateY - pose.oscRotateY * 0.4, -18, 18)
+  ];
+  const rzs: [number, number, number, number, number, number] = [
+    pose.baseRotZ * 1.25,
+    pose.baseRotZ,
+    pose.baseRotZ,
+    pose.baseRotZ * 0.92,
+    pose.baseRotZ * 0.85,
+    pose.baseRotZ * 0.7
+  ];
+
+  return {
+    fontFamily: settings.fontFamily,
+    fontSize: `${settings.fontSizePx}px`,
+    fontStyle: 'normal',
+    fontWeight: 800,
+    color: effectiveColor,
+    textShadow: bakedLight.textShadow,
+    '--word-dur': `${durationSec.toFixed(3)}s`,
+    '--tx-0': `${xs[0]}px`,
+    '--tx-1': `${xs[1]}px`,
+    '--tx-2': `${xs[2]}px`,
+    '--tx-3': `${xs[3]}px`,
+    '--tx-4': `${xs[4]}px`,
+    '--tx-5': `${xs[5]}px`,
+    '--ty-0': `${ys[0]}px`,
+    '--ty-1': `${ys[1]}px`,
+    '--ty-2': `${ys[2]}px`,
+    '--ty-3': `${ys[3]}px`,
+    '--ty-4': `${ys[4]}px`,
+    '--ty-5': `${ys[5]}px`,
+    '--tz-0': `${zs[0]}px`,
+    '--tz-1': `${zs[1]}px`,
+    '--tz-2': `${zs[2]}px`,
+    '--tz-3': `${zs[3]}px`,
+    '--tz-4': `${zs[4]}px`,
+    '--tz-5': `${zs[5]}px`,
+    '--rx-0': `${rxs[0].toFixed(2)}deg`,
+    '--rx-1': `${rxs[1].toFixed(2)}deg`,
+    '--rx-2': `${rxs[2].toFixed(2)}deg`,
+    '--rx-3': `${rxs[3].toFixed(2)}deg`,
+    '--rx-4': `${rxs[4].toFixed(2)}deg`,
+    '--rx-5': `${rxs[5].toFixed(2)}deg`,
+    '--ry-0': `${rys[0].toFixed(2)}deg`,
+    '--ry-1': `${rys[1].toFixed(2)}deg`,
+    '--ry-2': `${rys[2].toFixed(2)}deg`,
+    '--ry-3': `${rys[3].toFixed(2)}deg`,
+    '--ry-4': `${rys[4].toFixed(2)}deg`,
+    '--ry-5': `${rys[5].toFixed(2)}deg`,
+    '--rz-0': `${rzs[0].toFixed(2)}deg`,
+    '--rz-1': `${rzs[1].toFixed(2)}deg`,
+    '--rz-2': `${rzs[2].toFixed(2)}deg`,
+    '--rz-3': `${rzs[3].toFixed(2)}deg`,
+    '--rz-4': `${rzs[4].toFixed(2)}deg`,
+    '--rz-5': `${rzs[5].toFixed(2)}deg`,
+    '--sc-0': scales[0].toFixed(3),
+    '--sc-1': scales[1].toFixed(3),
+    '--sc-2': scales[2].toFixed(3),
+    '--sc-3': scales[3].toFixed(3),
+    '--sc-4': scales[4].toFixed(3),
+    '--sc-5': scales[5].toFixed(3)
+  } as React.CSSProperties;
+}
+
 export const KineticWord: React.FC<KineticWordProps> = React.memo(
   ({ word, settings, register3dHandle }) => {
     const isSecondaryBacking =
@@ -230,17 +410,43 @@ export const KineticWord: React.FC<KineticWordProps> = React.memo(
     const lightTargetRef = useRef<HTMLDivElement | null>(null);
     const morphTargetRef = useRef<HTMLDivElement | null>(null);
 
-    const usesDynamic3dHandle =
-      word.preset === '3d-cursor-light' || word.preset === 'liquid-chrome';
+    // Only Liquid Chrome sweeps dynamically with cursor; 3D Cursor-Light is baked ONCE at spawn!
+    const usesDynamic3dHandle = word.preset === 'liquid-chrome';
 
-    // Register 3D Cursor-Light / Liquid Chrome DOM handle (zero React re-renders on mouse move!)
+    // Bake 3D Cursor-Light extrusion, shadow & pure GPU 3D keyframe variables ONCE on spawn
+    const baked3dStyle = useMemo(() => {
+      if (word.preset !== '3d-cursor-light' || isSecondaryBacking) return undefined;
+      return buildBaked3dWordStyle({
+        word,
+        settings,
+        effectiveColor,
+        effectiveGlow,
+        durationSec,
+        isOverdrive,
+        vibeKind
+      });
+    }, [
+      word,
+      isSecondaryBacking,
+      settings.fontFamily,
+      settings.fontSizePx,
+      settings.cursorLightIntensity,
+      settings.autoContrastOutline,
+      effectiveColor,
+      effectiveGlow,
+      durationSec,
+      isOverdrive,
+      vibeKind
+    ]);
+
+    // Register Liquid Chrome DOM handle (zero React re-renders; 3D Cursor-Light never registers!)
     useEffect(() => {
       if (!usesDynamic3dHandle || !register3dHandle) return;
       const el = lightTargetRef.current;
       if (!el) return;
       register3dHandle(word.uid, {
         el,
-        preset: word.preset === 'liquid-chrome' ? 'liquid-chrome' : '3d-cursor-light',
+        preset: 'liquid-chrome',
         x: word.x,
         y: word.y,
         zDepth: word.zDepth,
@@ -254,7 +460,6 @@ export const KineticWord: React.FC<KineticWordProps> = React.memo(
       };
     }, [
       usesDynamic3dHandle,
-      word.preset,
       word.uid,
       word.x,
       word.y,
@@ -548,41 +753,16 @@ export const KineticWord: React.FC<KineticWordProps> = React.memo(
           {loveEmbers}
           {cosmicTwinkles}
 
-          {/* PRESET 1: 3D CURSOR-LIGHT */}
+          {/* PRESET 1: 3D CURSOR-LIGHT (Baked once at spawn, pure GPU 3D keyframes, zero cursor tracking) */}
           {word.preset === '3d-cursor-light' && (
-            <motion.div
-              className="kinetic-word-3d-envelope"
-              initial={{ scale: vibeMotion.scale[0], opacity: 0, y: vibeMotion.y[0] }}
-              animate={{
-                scale: vibeMotion.scale,
-                opacity: [0, 1, 1, 0.95, 0],
-                y: vibeMotion.y,
-                x: vibeMotion.x ?? [0, 0, 0, 0, 0]
-              }}
-              transition={{
-                duration: durationSec,
-                times: vibeMotion.times,
-                ease: ['easeOut', 'easeOut', 'linear', 'easeIn']
-              }}
+            <div
+              ref={morphTargetRef}
+              className="kinetic-word-inner kinetic-word-3d-baked"
+              style={baked3dStyle}
             >
-              <div
-                ref={(node) => {
-                  lightTargetRef.current = node;
-                  morphTargetRef.current = node;
-                }}
-                className="kinetic-word-inner kinetic-word-3d-face"
-                style={{
-                  fontFamily: settings.fontFamily,
-                  fontSize: `${settings.fontSizePx}px`,
-                  fontStyle: 'normal',
-                  fontWeight: 800,
-                  color: effectiveColor
-                }}
-              >
-                {brokenGlitchLayers}
-                <span style={{ position: 'relative', zIndex: 1 }}>{renderedContent}</span>
-              </div>
-            </motion.div>
+              {brokenGlitchLayers}
+              <span style={{ position: 'relative', zIndex: 1 }}>{renderedContent}</span>
+            </div>
           )}
 
           {/* PRESET 2: LIQUID CHROME / REFLECTIVE 3D */}

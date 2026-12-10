@@ -12,7 +12,13 @@ import {
   parseNetEaseYrc,
   parseLyricsPlusWordLines
 } from '../src/shared/wordLyricsParser.ts';
-import { computeCursorLight3d } from '../src/shared/cursorLight3d.ts';
+import {
+  computeCursorLight3d,
+  computeExtrusionColors,
+  computeForegroundScale,
+  computeSpawn3dPose,
+  sampleForegroundZDepth
+} from '../src/shared/cursorLight3d.ts';
 import {
   computePreciseCursorSpawnPoint,
   computeRadialSpawnPoint
@@ -204,11 +210,11 @@ test('splits parenthetical backing vocals cleanly without cutting off main lyric
   assert.ok(lines[1].words.every((w) => w.track === 'backing'));
 });
 
-test('computeCursorLight3d computes depth blur, 3D transform, and directional cast shadow', () => {
-  const front = computeCursorLight3d({
+test('computeCursorLight3d renders crisp 5-step solid 3D extrusion, grounded cast shadow, and zero blur filter', () => {
+  const whiteFront = computeCursorLight3d({
     wordX: 800,
     wordY: 500,
-    zDepth: 120,
+    zDepth: 200,
     baseRotZ: -3,
     cursorX: 600,
     cursorY: 400,
@@ -216,29 +222,88 @@ test('computeCursorLight3d computes depth blur, 3D transform, and directional ca
     viewportHeight: 1080,
     lightIntensity: 1.0,
     glowColor: '#00F5FF',
-    autoContrastOutline: true,
+    autoContrastOutline: false,
     textColor: '#FFFFFF'
   });
 
-  const back = computeCursorLight3d({
+  const loveWord = computeCursorLight3d({
     wordX: 800,
     wordY: 500,
-    zDepth: -160,
+    zDepth: 160,
     baseRotZ: 2,
     cursorX: 600,
     cursorY: 400,
     viewportWidth: 1920,
     viewportHeight: 1080,
     lightIntensity: 1.0,
-    glowColor: '#00F5FF',
+    glowColor: '#FF2A55',
     autoContrastOutline: true,
-    textColor: '#FFFFFF'
+    textColor: '#FF2A55'
   });
 
-  assert.ok(front.transform.includes('translate3d(') && front.transform.includes('120.0px'));
-  assert.ok(!front.filter.includes('blur('), 'Front positive-Z word should stay razor sharp');
-  assert.ok(back.filter.includes('blur('), 'Back negative-Z word should have atmospheric depth blur');
-  assert.ok(front.textShadow.includes('rgba(0, 245, 255,'), 'Should include directional glow color rim');
+  // Zero cursor parallax translation & zero filter blur
+  assert.ok(whiteFront.transform.includes('translate3d(0px, 0px, 200.0px)'));
+  assert.equal(whiteFront.filter, 'none');
+  assert.equal(loveWord.filter, 'none');
+
+  // No blurry washed-out cyan halo
+  assert.ok(!whiteFront.textShadow.includes('rgba(0, 245, 255,'), 'Must not emit blurry cyan halo');
+
+  // White text uses deep slate/charcoal extrusion (#1E293B -> #0F172A)
+  assert.equal(whiteFront.extrusion.near, '#1E293B');
+  assert.equal(whiteFront.extrusion.far, '#0F172A');
+  assert.ok(whiteFront.textShadow.includes('#1E293B'));
+  assert.ok(whiteFront.textShadow.includes('#0F172A'));
+
+  // 1 crisp rim + 5 solid extrusion steps + 1 grounded ambient shadow = 7 layers when outline is off
+  const shadowLayers = whiteFront.textShadow.split(/,\s*(?=-?\d+(?:\.\d+)?px)/);
+  assert.equal(shadowLayers.length, 7, `Expected 7 shadow layers (rim + 5 extrusion + ambient), got ${shadowLayers.length}`);
+  assert.ok(whiteFront.textShadow.includes('24px rgba(0, 0, 0, 0.55)'));
+
+  // Red love words extrude in deep crimson
+  const lovePalette = computeExtrusionColors('#FF2A55');
+  assert.ok(loveWord.textShadow.includes(lovePalette.near));
+  assert.ok(loveWord.textShadow.includes(lovePalette.far));
+  assert.notEqual(lovePalette.near, '#1E293B');
+});
+
+test('sampleForegroundZDepth, computeForegroundScale, and computeSpawn3dPose enforce foreground bias and 3D X/Y rotation ranges', () => {
+  // Deterministic sweep across [0, 1) to verify exact distribution
+  const samples = [];
+  for (let i = 0; i < 100; i++) {
+    const u = (i + 0.5) / 100;
+    samples.push(
+      sampleForegroundZDepth({
+        isSecondaryBacking: false,
+        isOverdrive: false,
+        zDepthSpread: 1.0,
+        rng: () => u
+      })
+    );
+  }
+  const minZ = Math.min(...samples);
+  const maxZ = Math.max(...samples);
+  const positiveCount = samples.filter((z) => z > 0).length;
+  const foregroundCount = samples.filter((z) => z >= 120).length;
+
+  assert.ok(minZ >= -40 && maxZ <= 240, `Expected Z range [-40, +240], got [${minZ}, ${maxZ}]`);
+  assert.ok(positiveCount >= 68 && positiveCount <= 72, `Expected ~70% positive Z, got ${positiveCount}%`);
+  assert.ok(foregroundCount >= 40, `Expected substantial foreground pop (+120..+240), got ${foregroundCount}%`);
+
+  // Foreground scale (+120px -> 1.15x, +240px -> 1.45x)
+  assert.equal(computeForegroundScale(120), 1.15);
+  assert.equal(computeForegroundScale(240), 1.45);
+  assert.ok(computeForegroundScale(180) > 1.29 && computeForegroundScale(180) < 1.31);
+
+  // Dynamic X & Y 3D tilt bounds
+  for (let k = 0; k < 25; k++) {
+    const pose = computeSpawn3dPose(180, -3);
+    assert.ok(Math.abs(pose.initRotateX) >= 11 && Math.abs(pose.initRotateX) <= 22);
+    assert.ok(Math.abs(pose.initRotateY) >= 13 && Math.abs(pose.initRotateY) <= 26);
+    assert.ok(Math.abs(pose.restRotateX) <= 8);
+    assert.ok(Math.abs(pose.restRotateY) <= 12);
+    assert.ok(pose.zPeak > pose.zRest && pose.zStart < pose.zRest);
+  }
 });
 
 test('computePreciseCursorSpawnPoint anchors right at cursor tip without radial scatter', () => {

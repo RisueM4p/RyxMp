@@ -27,7 +27,7 @@ import type {
 type UiComplexity = 'simple' | 'advanced';
 
 const PRESETS: Array<{ id: EffectPreset; name: string; desc: string; badge?: string }> = [
-  { id: '3d-cursor-light', name: '3D Cursor-Light', desc: 'Z-depth parallax & cursor shadows', badge: '3D' },
+  { id: '3d-cursor-light', name: '3D Cursor-Light', desc: 'Foreground 3D pop, X/Y tilt & extrusion', badge: '3D' },
   { id: 'liquid-chrome', name: 'Liquid Chrome 3D', desc: 'Metallic sheen sweeps with cursor' },
   { id: 'kinetic-ribbon', name: 'Kinetic Ribbon', desc: 'Z-staggered decaying ghost echoes' },
   { id: 'bass-shockwave', name: 'Bass-Shockwave', desc: 'Editorial slam + radial pulse' },
@@ -251,11 +251,11 @@ export const SettingsApp: React.FC = () => {
         ? 'sync-badge vocal'
         : 'sync-badge idle';
 
-  // Compute live mini-preview style (including interactive 3D Cursor-Light shading!)
+  // Compute live mini-preview style (including spawn-baked 3D extrusion & studio key-light!)
   const previewMain3d = computeCursorLight3d({
     wordX: previewCursor.w * 0.44,
     wordY: previewCursor.h * 0.52,
-    zDepth: Math.round(70 * settings.zDepthSpread),
+    zDepth: Math.round(115 * settings.zDepthSpread),
     baseRotZ: -2,
     cursorX: previewCursor.x,
     cursorY: previewCursor.y,
@@ -270,7 +270,7 @@ export const SettingsApp: React.FC = () => {
   const previewBack3d = computeCursorLight3d({
     wordX: previewCursor.w * 0.76,
     wordY: previewCursor.h * 0.68,
-    zDepth: Math.round(-110 * settings.zDepthSpread),
+    zDepth: Math.round(-40 * settings.zDepthSpread),
     baseRotZ: 4,
     cursorX: previewCursor.x,
     cursorY: previewCursor.y,
@@ -351,9 +351,11 @@ export const SettingsApp: React.FC = () => {
           }}
         >
           <span className="preview-corner-hint">
-            {settings.effectPreset === '3d-cursor-light' || settings.effectPreset === 'liquid-chrome'
-              ? 'Move cursor here to test 3D light'
-              : `Live Preview • ${PRESETS.find((p) => p.id === settings.effectPreset)?.name}`}
+            {settings.effectPreset === '3d-cursor-light'
+              ? 'Preview spawn light angle & 3D extrusion'
+              : settings.effectPreset === 'liquid-chrome'
+                ? 'Move cursor here to sweep chrome sheen'
+                : `Live Preview • ${PRESETS.find((p) => p.id === settings.effectPreset)?.name}`}
           </span>
 
           <div

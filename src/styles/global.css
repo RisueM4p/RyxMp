@@ -30,8 +30,6 @@ body,
 }
 
 .overlay-3d-stage {
-  perspective: 900px;
-  perspective-origin: var(--persp-x, 50%) var(--persp-y, 50%);
   transform-style: preserve-3d;
 }
 
@@ -51,7 +49,58 @@ body,
 .kinetic-word-3d-face {
   transform-style: preserve-3d;
   backface-visibility: visible;
-  will-change: transform, text-shadow, filter;
+  will-change: transform, opacity;
+}
+
+.kinetic-word-3d-baked {
+  transform-style: preserve-3d;
+  backface-visibility: visible;
+  will-change: transform, opacity;
+  animation: word-3d-studio-life var(--word-dur, 1.55s) linear both;
+}
+
+@keyframes word-3d-studio-life {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--tx-0, 0px), var(--ty-0, 10px), var(--tz-0, -60px))
+      rotateX(var(--rx-0, 18deg)) rotateY(var(--ry-0, -20deg)) rotateZ(var(--rz-0, 0deg))
+      scale(var(--sc-0, 0.55));
+    animation-timing-function: cubic-bezier(0.22, 1.28, 0.36, 1);
+  }
+  14% {
+    opacity: 1;
+    transform: translate3d(var(--tx-1, 0px), var(--ty-1, -2px), var(--tz-1, 160px))
+      rotateX(var(--rx-1, -6deg)) rotateY(var(--ry-1, 8deg)) rotateZ(var(--rz-1, 0deg))
+      scale(var(--sc-1, 1.22));
+    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+  }
+  28% {
+    opacity: 1;
+    transform: translate3d(var(--tx-2, 0px), var(--ty-2, -6px), var(--tz-2, 130px))
+      rotateX(var(--rx-2, -4deg)) rotateY(var(--ry-2, 6deg)) rotateZ(var(--rz-2, 0deg))
+      scale(var(--sc-2, 1.15));
+    animation-timing-function: ease-in-out;
+  }
+  54% {
+    opacity: 1;
+    transform: translate3d(var(--tx-3, 0px), var(--ty-3, -11px), var(--tz-3, 138px))
+      rotateX(var(--rx-3, 2deg)) rotateY(var(--ry-3, -4deg)) rotateZ(var(--rz-3, 0deg))
+      scale(var(--sc-3, 1.17));
+    animation-timing-function: ease-in-out;
+  }
+  78% {
+    opacity: 0.96;
+    transform: translate3d(var(--tx-4, 0px), var(--ty-4, -16px), var(--tz-4, 130px))
+      rotateX(var(--rx-4, -6deg)) rotateY(var(--ry-4, 9deg)) rotateZ(var(--rz-4, 0deg))
+      scale(var(--sc-4, 1.14));
+    animation-timing-function: ease-in;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tx-5, 0px), var(--ty-5, -24px), var(--tz-5, 94px))
+      rotateX(var(--rx-5, -1deg)) rotateY(var(--ry-5, 3deg)) rotateZ(var(--rz-5, 0deg))
+      scale(var(--sc-5, 1.02));
+  }
 }
 
 .kinetic-word-inner {
@@ -61,7 +110,7 @@ body,
   font-weight: 800;
   letter-spacing: -0.015em;
   line-height: 1.05;
-  will-change: transform, opacity, filter;
+  will-change: transform, opacity;
 }
 
 .glitch-layer {
@@ -216,7 +265,7 @@ body,
   align-items: center;
   justify-content: center;
   gap: 10px;
-  perspective: 520px;
+  perspective: 750px;
   transform-style: preserve-3d;
   cursor: crosshair;
 }
@@ -876,9 +925,11 @@ kbd {
   }
 }
 
-/* Global Sub-Bass Beat Breathing (+0% to +8% driven by --beat-energy without shifting anchor) */
+/* Word 3D container (perspective: 750px) + Sub-Bass Beat Breathing (+0% to +8%) */
 .beat-breath-wrap {
   position: relative;
+  perspective: 750px;
+  perspective-origin: 50% 50%;
   transform-style: preserve-3d;
   transform: scale(calc(1 + var(--beat-energy, 0) * 0.08));
   will-change: transform;

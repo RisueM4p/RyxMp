@@ -27,8 +27,8 @@ export interface CursorLyricSettings {
   preciseCursor: boolean;
   smartWordVibes: boolean;
   wordLifetimeMs: number;
-  zDepthSpread: number; // 0.2 .. 1.6 multiplier for [-180px..+140px] Z spread
-  cursorLightIntensity: number; // 0.2 .. 1.8 multiplier for dynamic cursor light & rim
+  zDepthSpread: number; // 0.2 .. 1.6 multiplier for [-40px..+240px] foreground-biased Z spread
+  cursorLightIntensity: number; // 0.2 .. 1.8 multiplier for spawn-baked key light rim & cast shadow
   backingVocalsMode: BackingVocalsMode;
   overlayPaused: boolean;
   syncMode: SyncMode;
