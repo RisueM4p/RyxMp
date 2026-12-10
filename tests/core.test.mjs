@@ -28,6 +28,13 @@ import {
   evaluateWordOverdrive
 } from '../src/shared/kineticClassifier.ts';
 import { getWordSemanticVibe } from '../src/shared/semanticVibe.ts';
+import {
+  buildWordId,
+  markSupersededLineExiting,
+  pruneExpiredWords,
+  resolveHandoverExitDurationMs,
+  resolveHandoverExitGroup
+} from '../src/shared/wordLifecycle.ts';
 
 test('parseLrc parses Enhanced LRC word-level timestamps natively', () => {
   const enhanced = '[00:02.00]<00:02.00>Cursor <00:02.45>locked <00:03.10>lyrics';
@@ -381,4 +388,89 @@ test('getWordSemanticVibe classifies all semantic themes and leaves neutral word
   // Neutral everyday words remain null (use user's chosen theme color)
   assert.equal(getWordSemanticVibe('walking'), null);
   assert.equal(getWordSemanticVibe('around'), null);
+});
+
+test('wordLifecycle decouples previous-line words from instant unmount and runs smooth preset-aware exit windows', () => {
+  const id0 = buildWordId(1, 0, 1200);
+  const id1 = buildWordId(1, 1, 1450);
+  const backingId = buildWordId(1, 2, 1500);
+  assert.equal(id0, '1-0-1200');
+  assert.equal(id1, '1-1-1450');
+
+  const pool = [
+    {
+      wordId: id0,
+      lineIndex: 1,
+      track: 'main',
+      preset: '3d-cursor-light',
+      isExiting: false,
+      exitDurationMs: 340,
+      expiresAtPerf: 3000
+    },
+    {
+      wordId: id1,
+      lineIndex: 1,
+      track: 'main',
+      preset: 'glitch-vhs',
+      isExiting: false,
+      exitDurationMs: 280,
+      expiresAtPerf: 3100
+    },
+    {
+      wordId: backingId,
+      lineIndex: 1,
+      track: 'backing',
+      preset: '3d-cursor-light',
+      isExiting: false,
+      exitDurationMs: 340,
+      expiresAtPerf: 3200
+    }
+  ];
+
+  // Line 2 begins at t = 2000ms: Line 1 main words stay mounted with isExiting = true (NOT deleted!)
+  const handover = markSupersededLineExiting(pool, 2, 2000);
+  assert.equal(handover.changed, true);
+  assert.equal(handover.words.length, 3, 'Must keep all previous-line words mounted during handover exit');
+  assert.equal(handover.words[0].isExiting, true);
+  assert.equal(handover.words[1].isExiting, true);
+  assert.equal(handover.words[2].isExiting, false, 'Independent backing track stays unaffected');
+  assert.ok(handover.words[0].expiresAtPerf >= 2340 && handover.words[0].expiresAtPerf <= 2400);
+  assert.ok(handover.words[1].expiresAtPerf >= 2280 && handover.words[1].expiresAtPerf <= 2340);
+
+  // Mid-exit (t = 2200ms): all words are still mounted and animating out
+  const midPrune = pruneExpiredWords(handover.words, 2200);
+  assert.equal(midPrune.words.length, 3);
+
+  // After glitch exit completes (t = 2320ms): glitch word unmounts, 3D word still finishing
+  const afterGlitch = pruneExpiredWords(handover.words, 2320);
+  assert.equal(afterGlitch.words.length, 2);
+  assert.equal(afterGlitch.words[0].wordId, id0);
+
+  // After 3D exit completes (t = 2390ms): both Line 1 main words unmounted, backing still alive
+  const afterAll = pruneExpiredWords(handover.words, 2390);
+  assert.equal(afterAll.words.length, 1);
+  assert.equal(afterAll.words[0].wordId, backingId);
+
+  // Preset exit groups & durations (280ms–350ms)
+  assert.equal(resolveHandoverExitGroup('3d-cursor-light'), '3d');
+  assert.equal(resolveHandoverExitGroup('kinetic-pop'), 'impact');
+  assert.equal(resolveHandoverExitGroup('bass-shockwave'), 'impact');
+  assert.equal(resolveHandoverExitGroup('type-impact'), 'impact');
+  assert.equal(resolveHandoverExitGroup('glitch-vhs'), 'glitch');
+  assert.equal(resolveHandoverExitGroup('float-dissolve'), 'float');
+  assert.equal(resolveHandoverExitGroup('liquid-chrome'), 'float');
+  assert.equal(resolveHandoverExitGroup('kinetic-ribbon'), 'float');
+  for (const preset of [
+    '3d-cursor-light',
+    'kinetic-pop',
+    'bass-shockwave',
+    'type-impact',
+    'glitch-vhs',
+    'float-dissolve',
+    'liquid-chrome',
+    'kinetic-ribbon'
+  ]) {
+    const dur = resolveHandoverExitDurationMs(preset);
+    assert.ok(dur >= 280 && dur <= 350, `Expected exit duration 280..350ms for ${preset}, got ${dur}`);
+  }
 });

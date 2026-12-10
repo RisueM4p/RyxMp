@@ -12,10 +12,15 @@ import {
 } from '../shared/kineticClassifier';
 import type { SemanticVibe } from '../shared/semanticVibe';
 import type { CursorLyricSettings, EffectPreset, VocalTrack } from '../shared/types';
+import { resolveHandoverExitGroup } from '../shared/wordLifecycle';
 
 export interface SpawnedWordInstance {
+  /** Unique persistent pool identifier: `${lineIndex}-${wordIndex}-${spawnTimestamp}` */
+  wordId: string;
   uid: string;
   lineIndex: number;
+  wordIndex: number;
+  spawnTimestamp: number;
   track: VocalTrack;
   text: string;
   /** Exact screen coordinate locked at spawn time — NEVER follows cursor afterward */
@@ -39,6 +44,11 @@ export interface SpawnedWordInstance {
   /** Automatic Semantic Word-Vibe override (null when off or everyday word) */
   vibe: SemanticVibe | null;
   isLineFinal: boolean;
+  /** True when superseded by an incoming line to trigger smooth preset-aware exit */
+  isExiting: boolean;
+  exitDurationMs: number;
+  /** Random ±1 vertical drift direction for impact preset handover exits */
+  exitDriftSign: -1 | 1;
   expiresAtPerf: number;
 }
 
@@ -414,6 +424,7 @@ export const KineticWord: React.FC<KineticWordProps> = React.memo(
     const usesDynamic3dHandle = word.preset === 'liquid-chrome';
 
     // Bake 3D Cursor-Light extrusion, shadow & pure GPU 3D keyframe variables ONCE on spawn
+    // (Depends only on immutable spawn properties so flipping `isExiting` never resets the child animation!)
     const baked3dStyle = useMemo(() => {
       if (word.preset !== '3d-cursor-light' || isSecondaryBacking) return undefined;
       return buildBaked3dWordStyle({
@@ -426,7 +437,15 @@ export const KineticWord: React.FC<KineticWordProps> = React.memo(
         vibeKind
       });
     }, [
-      word,
+      word.wordId,
+      word.preset,
+      word.x,
+      word.y,
+      word.spawnCursorX,
+      word.spawnCursorY,
+      word.zDepth,
+      word.rotationDeg,
+      word.pose3d,
       isSecondaryBacking,
       settings.fontFamily,
       settings.fontSizePx,
@@ -444,7 +463,7 @@ export const KineticWord: React.FC<KineticWordProps> = React.memo(
       if (!usesDynamic3dHandle || !register3dHandle) return;
       const el = lightTargetRef.current;
       if (!el) return;
-      register3dHandle(word.uid, {
+      register3dHandle(word.wordId, {
         el,
         preset: 'liquid-chrome',
         x: word.x,
@@ -456,11 +475,11 @@ export const KineticWord: React.FC<KineticWordProps> = React.memo(
         glowColor: effectiveGlow
       });
       return () => {
-        register3dHandle(word.uid, null);
+        register3dHandle(word.wordId, null);
       };
     }, [
       usesDynamic3dHandle,
-      word.uid,
+      word.wordId,
       word.x,
       word.y,
       word.zDepth,
@@ -739,19 +758,33 @@ export const KineticWord: React.FC<KineticWordProps> = React.memo(
         </>
       ) : null;
 
+    const exitGroup = resolveHandoverExitGroup(word.preset);
+    const handoverExitClass = word.isExiting
+      ? `word-handover-exit-wrap handover-exit--${exitGroup}`
+      : 'word-handover-exit-wrap';
+    const handoverExitStyle = word.isExiting
+      ? ({
+          '--exit-dur': `${word.exitDurationMs}ms`,
+          '--exit-drift-y': `${word.exitDriftSign * 18}px`
+        } as React.CSSProperties)
+      : undefined;
+
     return (
       <div
         className="kinetic-word-anchor"
         style={{
           left: `${word.x}px`,
           top: `${word.y}px`,
-          zIndex: 12 + Math.round((word.zDepth + 200) / 10)
+          zIndex: word.isExiting
+            ? Math.max(4, 4 + Math.round((word.zDepth + 200) / 20))
+            : 12 + Math.round((word.zDepth + 200) / 10)
         }}
       >
         <div className="beat-breath-wrap">
-          {auraElement}
-          {loveEmbers}
-          {cosmicTwinkles}
+          <div className={handoverExitClass} style={handoverExitStyle}>
+            {auraElement}
+            {loveEmbers}
+            {cosmicTwinkles}
 
           {/* PRESET 1: 3D CURSOR-LIGHT (Baked once at spawn, pure GPU 3D keyframes, zero cursor tracking) */}
           {word.preset === '3d-cursor-light' && (
@@ -1081,6 +1114,7 @@ export const KineticWord: React.FC<KineticWordProps> = React.memo(
               <span style={{ position: 'relative', zIndex: 1 }}>{renderedContent}</span>
             </motion.div>
           )}
+          </div>
         </div>
       </div>
     );

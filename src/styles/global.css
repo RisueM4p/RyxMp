@@ -935,6 +935,97 @@ kbd {
   will-change: transform;
 }
 
+/* Smooth Preset-Aware Line-Handover Exit Wrapper (composes over live word with zero snap) */
+.word-handover-exit-wrap {
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+
+/* 3D Cursor-Light: recede backward in Z-depth (-140px), tilt back (-18deg), shrink (0.78), fade */
+.handover-exit--3d {
+  animation: word-handover-exit-3d var(--exit-dur, 340ms) cubic-bezier(0.32, 0, 0.67, 0) forwards;
+}
+
+@keyframes word-handover-exit-3d {
+  0% {
+    opacity: 1;
+    transform: translate3d(0px, 0px, 0px) rotateX(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0px, 0px, -140px) rotateX(-18deg) scale(0.78);
+  }
+}
+
+/* Kinetic Pop / Bass-Shockwave / Type-Impact: soft ±18px drift, gentle scale-down (0.82), fade */
+.handover-exit--impact {
+  animation: word-handover-exit-impact var(--exit-dur, 310ms) cubic-bezier(0.32, 0, 0.67, 0)
+    forwards;
+}
+
+@keyframes word-handover-exit-impact {
+  0% {
+    opacity: 1;
+    transform: translate3d(0px, 0px, 0px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0px, var(--exit-drift-y, -18px), 0px) scale(0.82);
+  }
+}
+
+/* Glitch / VHS: brief ±6px horizontal micro-jitter paired with rapid opacity dissolve */
+.handover-exit--glitch {
+  animation: word-handover-exit-glitch var(--exit-dur, 280ms) linear forwards;
+}
+
+@keyframes word-handover-exit-glitch {
+  0% {
+    opacity: 1;
+    transform: translate3d(0px, 0px, 0px);
+  }
+  22% {
+    opacity: 0.84;
+    transform: translate3d(-6px, 0px, 0px);
+  }
+  44% {
+    opacity: 0.42;
+    transform: translate3d(6px, 0px, 0px);
+  }
+  66% {
+    opacity: 0.68;
+    transform: translate3d(-4px, 0px, 0px);
+  }
+  84% {
+    opacity: 0.24;
+    transform: translate3d(5px, 0px, 0px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-6px, 0px, 0px);
+  }
+}
+
+/* Float & Dissolve / Liquid Chrome / Ribbon Trail: upward -24px buoyancy drift, blur(3px), fade */
+.handover-exit--float {
+  will-change: transform, opacity, filter;
+  animation: word-handover-exit-float var(--exit-dur, 340ms) cubic-bezier(0.32, 0, 0.67, 0) forwards;
+}
+
+@keyframes word-handover-exit-float {
+  0% {
+    opacity: 1;
+    transform: translate3d(0px, 0px, 0px);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0px, -24px, 0px);
+    filter: blur(3px);
+  }
+}
+
 /* Preset: Liquid Chrome / Reflective 3D */
 .liquid-chrome-text {
   background-size: 240% 100%;

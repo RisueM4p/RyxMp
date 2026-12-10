@@ -2,6 +2,20 @@
 
 **RyxMp** is a lightweight, transparent, click-through Windows desktop overlay built with **Electron + Vite + React + TypeScript + Framer Motion**. As songs play on Spotify (or any Windows media player), individual words spawn around your live cursor, lock to their exact screen coordinate, and animate at up to 120fps above all windows and the Windows taskbar.
 
+## Live Demonstration
+
+<p align="center">
+  <a href="https://github.com/RisueM4p/RyxMp/blob/main/assets/demonstration.mp4" title="Watch Full 60fps Demonstration Video (with Audio)">
+    <img src="./assets/demonstration-preview.gif" alt="RyxMp Live Demonstration Preview" width="760" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/RisueM4p/RyxMp/blob/main/assets/demonstration.mp4"><strong>▶ Watch Full 60fps Demonstration Video (assets/demonstration.mp4)</strong></a>
+  &nbsp;•&nbsp;
+  <a href="https://raw.githubusercontent.com/RisueM4p/RyxMp/main/assets/demonstration.mp4">Direct MP4 Download</a>
+</p>
+
 ---
 
 ## Quick Start (Zero API Keys Required)
@@ -53,7 +67,7 @@ Open or hide the Settings popover anytime with **`Ctrl+Shift+L`** or by clicking
 ### 2. Animation Style Presets (How Each One Works)
 | Preset | Visual Behavior |
 |---|---|
-| **3D Cursor-Light** *(Default)* | Words spawn across multi-layer 3D Z-depth (`-180px` back with soft depth blur to `+140px` close in front). Your mouse acts as both a **3D perspective camera** (parallax + inverse tilt) and a **point light source** (directional specular rim glow, 5-layer stacked 3D letter extrusion, and rotating cast shadows). |
+| **3D Cursor-Light** *(Default)* | Words pop forward in 3D space (`-40px` to `+240px`, scaling `1.15x–1.45x` in foreground) with true GPU-composited X/Y 3D rotation, once-at-spawn studio lighting, razor-sharp 5-step solid 3D extrusion + grounded ambient shadow, and smooth 3D recede handover exits when the next line starts. |
 | **Liquid Chrome 3D** | Metallic silver-glass typography with a bright reflective light band that sweeps across the letters dynamically as your cursor moves past them. |
 | **Kinetic Ribbon Trail** | Leaves 3 decaying ghost echoes staggered backward in Z-depth (`opacity: 0.24 → 0.15 → 0.08`) trailing behind each spawned word. |
 | **Bass-Shockwave** | Heavy editorial typography that slams onto screen (`1.78 → 0.93 → 1.0`) with subtle 3D recoil and an expanding radial shockwave ring behind the word. |

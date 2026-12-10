@@ -34,6 +34,13 @@ import type {
   TimedWord
 } from '../shared/types';
 import {
+  buildWordId,
+  markAllMainWordsExiting,
+  markSupersededLineExiting,
+  pruneExpiredWords,
+  resolveHandoverExitDurationMs
+} from '../shared/wordLifecycle';
+import {
   KineticWord,
   type SpawnedWordInstance,
   type Word3dDomHandle
@@ -71,7 +78,7 @@ const DEFAULT_FALLBACK_SETTINGS: CursorLyricSettings = {
 };
 
 const ANIMATION_ATTACK_LOOKAHEAD_MS = 40;
-const MAX_CONCURRENT_WORDS = 28;
+const MAX_CONCURRENT_WORDS = 42;
 const TOAST_VISIBLE_MS = 1400;
 
 interface ClockState {
@@ -156,14 +163,14 @@ function splitLyricsIntoLayers(lines: LyricLine[]): {
 
 export const OverlayApp: React.FC = () => {
   const [settings, setSettings] = useState<CursorLyricSettings>(DEFAULT_FALLBACK_SETTINGS);
-  const [spawnedWords, setSpawnedWords] = useState<SpawnedWordInstance[]>([]);
+  const [activeWordsState, setActiveWordsState] = useState<SpawnedWordInstance[]>([]);
   const [syncToast, setSyncToast] = useState<SyncToastEvent | null>(null);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const word3dMapRef = useRef<Map<string, Word3dDomHandle>>(new Map());
 
   const settingsRef = useRef<CursorLyricSettings>(DEFAULT_FALLBACK_SETTINGS);
-  const spawnedWordsRef = useRef<SpawnedWordInstance[]>([]);
+  const activeWordsRef = useRef<SpawnedWordInstance[]>([]);
   const toastExpiresAtPerfRef = useRef<number>(0);
 
   const cursorRef = useRef<CursorPoint>({
@@ -225,8 +232,8 @@ export const OverlayApp: React.FC = () => {
   }, [settings]);
 
   const commitWords = (next: SpawnedWordInstance[]) => {
-    spawnedWordsRef.current = next;
-    setSpawnedWords(next);
+    activeWordsRef.current = next;
+    setActiveWordsState(next);
   };
 
   useEffect(() => {
@@ -553,9 +560,17 @@ export const OverlayApp: React.FC = () => {
           : Math.min(baseLife, 520 + lineFinalBonusMs);
 
       uidCounterRef.current += 1;
+      const spawnTimestamp = Math.round(nowPerf);
+      const wordId = buildWordId(word.lineIndex, word.wordIndex, spawnTimestamp, uidCounterRef.current);
+      const exitDurationMs = resolveHandoverExitDurationMs(cfg.effectPreset);
+      const lifetimeMs = Math.max(380, cappedLifetimeMs);
+
       return {
-        uid: `${word.track}_${word.id}_${uidCounterRef.current}`,
+        wordId,
+        uid: wordId,
         lineIndex: word.lineIndex,
+        wordIndex: word.wordIndex,
+        spawnTimestamp,
         track: word.track,
         text: word.text,
         x: point.x,
@@ -566,7 +581,7 @@ export const OverlayApp: React.FC = () => {
         pose3d,
         rotationDeg: point.rotationDeg,
         preset: cfg.effectPreset,
-        lifetimeMs: Math.max(380, cappedLifetimeMs),
+        lifetimeMs,
         wordDurationMs,
         overdrive: overdriveProfile.active,
         overdriveEnergy: overdriveProfile.energy,
@@ -574,7 +589,10 @@ export const OverlayApp: React.FC = () => {
         stereoDir: Math.random() < 0.5 ? -1 : 1,
         vibe,
         isLineFinal: Boolean(word.isLineFinal),
-        expiresAtPerf: nowPerf + Math.max(380, cappedLifetimeMs) + 40
+        isExiting: false,
+        exitDurationMs,
+        exitDriftSign: Math.random() < 0.5 ? -1 : 1,
+        expiresAtPerf: nowPerf + lifetimeMs + 40
       };
     };
 
@@ -640,13 +658,13 @@ export const OverlayApp: React.FC = () => {
         setSyncToast(null);
       }
 
-      let activeWords = spawnedWordsRef.current;
+      let activeWords = activeWordsRef.current;
       let dirtyWords = false;
 
       if (activeWords.length > 0) {
-        const remaining = activeWords.filter((w) => nowPerf < w.expiresAtPerf);
-        if (remaining.length !== activeWords.length) {
-          activeWords = remaining;
+        const pruned = pruneExpiredWords(activeWords, nowPerf);
+        if (pruned.changed) {
+          activeWords = pruned.words;
           dirtyWords = true;
         }
       }
@@ -666,17 +684,18 @@ export const OverlayApp: React.FC = () => {
       }
 
       const pushWord = (word: TimedWord, effectiveClockMs: number) => {
+        // Decoupled line handover: NEVER unmount previous-line words immediately;
+        // mark still-visible words from earlier lines as `isExiting: true` so they
+        // smoothly transition out over ~280–340ms while the new line pops in!
         if (
           word.track === 'main' &&
           lastMainLineIdxRef.current >= 0 &&
           word.lineIndex > lastMainLineIdxRef.current &&
           activeWords.length > 0
         ) {
-          const pruned = activeWords.filter(
-            (w) => w.track === 'backing' || w.lineIndex >= word.lineIndex
-          );
-          if (pruned.length !== activeWords.length) {
-            activeWords = pruned;
+          const handover = markSupersededLineExiting(activeWords, word.lineIndex, nowPerf);
+          if (handover.changed) {
+            activeWords = handover.words;
           }
         }
 
@@ -766,8 +785,11 @@ export const OverlayApp: React.FC = () => {
             lastMainWordIdxRef.current = mainIdx;
             lastMainLineIdxRef.current =
               mainIdx >= 0 ? lyrics.mainWords[mainIdx].lineIndex : -1;
-            activeWords = activeWords.filter((w) => w.track === 'backing');
-            dirtyWords = true;
+            const exiting = markAllMainWordsExiting(activeWords, nowPerf);
+            if (exiting.changed) {
+              activeWords = exiting.words;
+              dirtyWords = true;
+            }
           }
         }
 
@@ -802,9 +824,9 @@ export const OverlayApp: React.FC = () => {
   return (
     <div ref={stageRef} className="overlay-root overlay-3d-stage">
       {!settings.overlayPaused &&
-        spawnedWords.map((word) => (
+        activeWordsState.map((word) => (
           <KineticWord
-            key={word.uid}
+            key={word.wordId}
             word={word}
             settings={settings}
             register3dHandle={register3dHandle}
