@@ -21,7 +21,7 @@
 ## Quick Start (Zero API Keys Required)
 
 ### Option A: Run from Standalone `.exe`
-1. Download or launch **`RyxMp 1.4.0.exe`** (portable) or install via **`RyxMp Setup 1.4.0.exe`**.
+1. Download or launch **`RyxMp 1.5.2.exe`** (portable) or install via **`RyxMp Setup 1.5.2.exe`**.
 2. Open **Spotify Desktop** and press **Play** — RyxMp automatically reads playback through Windows' native Media Session (`GlobalSystemMediaTransportControls`) with zero login required.
 3. Want to test without music? Click **Preview at Cursor** in the Settings popover and move your mouse around the screen.
 
@@ -42,8 +42,8 @@ npm test
 npm run build
 ```
 Built installers and portable binaries are generated in `release/`:
-- `RyxMp 1.4.0.exe` — Portable single-file executable
-- `RyxMp Setup 1.4.0.exe` — NSIS Windows Installer
+- `RyxMp 1.5.2.exe` — Portable single-file executable
+- `RyxMp Setup 1.5.2.exe` — NSIS Windows Installer
 
 ---
 

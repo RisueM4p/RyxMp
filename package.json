@@ -1,6 +1,6 @@
 {
   "name": "ryxmp",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "RyxMp — GPU-accelerated Windows desktop overlay projecting beat-synced, cursor-spawned 3D kinetic typography from Spotify.",
   "main": "dist-electron/main.js",
   "author": "RyxMp",
@@ -10,9 +10,10 @@
     "build:renderer": "vite build",
     "build:electron": "tsc -p tsconfig.electron.json",
     "copy:scripts": "node scripts/copy-assets.mjs",
+    "clean:release": "node scripts/clean-release.mjs",
     "build:app": "npm run build:renderer && npm run build:electron && npm run copy:scripts",
-    "build": "npm run build:app && electron-builder --win",
-    "build:dir": "npm run build:app && electron-builder --win --dir",
+    "build": "npm run build:app && node scripts/build-release.mjs",
+    "build:dir": "npm run build:app && node scripts/build-release.mjs --dir",
     "test": "node --test tests/core.test.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit"
   },
